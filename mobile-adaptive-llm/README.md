@@ -40,7 +40,10 @@ WebGPU needs a **secure context** (HTTPS or `localhost`). Opening the file from 
 
 - **Supported**: iOS/iPadOS 26+ Safari, Android Chrome 121+ (most recent Pixel/Samsung
   devices). Without WebGPU the page falls back to rules-only and says so.
-- **Quickest**: serve the folder over HTTPS (GitHub Pages, Netlify drop, Cloudflare Pages),
+- **GitHub Pages (set up in this repo)**: Settings → Pages → Source "Deploy from a branch" →
+  branch `claude/adaptive-website-quantized-llms-d2uyf0`, folder `/ (root)` → Save. After a
+  minute it's live at `https://thatflowldn.github.io/sandbox/mobile-adaptive-llm/`.
+- **Other hosts**: serve the folder over HTTPS (GitHub Pages, Netlify drop, Cloudflare Pages),
   or locally with `npx serve mobile-adaptive-llm` and a tunnel (`cloudflared tunnel --url http://localhost:3000`).
 - **Android over USB**: `adb reverse tcp:3000 tcp:3000`, then open `http://localhost:3000`
   on the phone (localhost counts as secure) and inspect it at `chrome://inspect`.
