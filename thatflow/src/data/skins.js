@@ -1,0 +1,146 @@
+// Visual token sets for the four skins, with one accent per cognitive style.
+// Every accent/contrast pair below clears WCAG AA for button text on its own fill.
+
+export const SKIN_TOKENS = {
+  1: {
+    key: 'editorial',
+    base: {
+      '--bg-primary': '#FAF7F2',
+      '--bg-surface': '#F3EEE5',
+      '--bg-elevated': '#FFFDF9',
+      '--text-primary': '#1C1917',
+      '--text-muted': '#57534E',
+      '--border-color': '#D6CFC2',
+      '--border-width': '1px',
+      '--radius': '2px',
+      '--radius-lg': '4px',
+      '--shadow': '0 1px 0 rgba(28,25,23,0.06)',
+      '--font-heading': "'Playfair Display', Georgia, 'Times New Roman', serif",
+      '--font-body': "'Source Serif 4', Georgia, 'Times New Roman', serif",
+      '--font-mono': "'IBM Plex Mono', ui-monospace, Menlo, monospace",
+      '--heading-weight': '700',
+      '--heading-tracking': '-0.01em',
+      '--theme-color': '#FAF7F2',
+    },
+    fontPair: { heading: 'Playfair Display', body: 'Source Serif 4' },
+    borderStyle: 'hairline',
+    accents: {
+      A: { accent: '#9A3412', accent2: '#B45309', contrast: '#FFFFFF', name: 'burnt sienna' },
+      B: { accent: '#1E3A8A', accent2: '#1D4ED8', contrast: '#FFFFFF', name: 'ink blue' },
+      C: { accent: '#166534', accent2: '#15803D', contrast: '#FFFFFF', name: 'forest' },
+      D: { accent: '#6B21A8', accent2: '#86198F', contrast: '#FFFFFF', name: 'plum' },
+    },
+  },
+  2: {
+    key: 'minimal',
+    base: {
+      '--bg-primary': '#FFFFFF',
+      '--bg-surface': '#F8FAFC',
+      '--bg-elevated': '#FFFFFF',
+      '--text-primary': '#0F172A',
+      '--text-muted': '#475569',
+      '--border-color': '#E2E8F0',
+      '--border-width': '1px',
+      '--radius': '10px',
+      '--radius-lg': '16px',
+      '--shadow': '0 1px 2px rgba(15,23,42,0.04), 0 4px 16px rgba(15,23,42,0.04)',
+      '--font-heading': "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif",
+      '--font-body': "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif",
+      '--font-mono': "'JetBrains Mono', ui-monospace, Menlo, monospace",
+      '--heading-weight': '700',
+      '--heading-tracking': '-0.035em',
+      '--theme-color': '#FFFFFF',
+    },
+    fontPair: { heading: 'Inter', body: 'Inter' },
+    borderStyle: 'subtle',
+    accents: {
+      A: { accent: '#4F46E5', accent2: '#7C3AED', contrast: '#FFFFFF', name: 'indigo' },
+      B: { accent: '#0F766E', accent2: '#0E7490', contrast: '#FFFFFF', name: 'teal' },
+      C: { accent: '#C2410C', accent2: '#EA580C', contrast: '#FFFFFF', name: 'signal orange' },
+      D: { accent: '#BE185D', accent2: '#9333EA', contrast: '#FFFFFF', name: 'magenta' },
+    },
+  },
+  3: {
+    key: 'retro',
+    base: {
+      '--bg-primary': '#E5E7EB',
+      '--bg-surface': '#F3F4F6',
+      '--bg-elevated': '#FFFFFF',
+      '--text-primary': '#111827',
+      '--text-muted': '#374151',
+      '--border-color': '#111827',
+      '--border-width': '2px',
+      '--radius': '0px',
+      '--radius-lg': '0px',
+      '--shadow': '3px 3px 0 #111827',
+      '--font-heading': "'Space Mono', 'IBM Plex Mono', ui-monospace, monospace",
+      '--font-body': "'IBM Plex Sans', system-ui, sans-serif",
+      '--font-mono': "'IBM Plex Mono', ui-monospace, Menlo, monospace",
+      '--heading-weight': '700',
+      '--heading-tracking': '-0.02em',
+      '--theme-color': '#E5E7EB',
+    },
+    fontPair: { heading: 'Space Mono', body: 'IBM Plex Sans' },
+    borderStyle: 'solid-bevel',
+    accents: {
+      A: { accent: '#1D4ED8', accent2: '#2563EB', contrast: '#FFFFFF', name: 'system blue' },
+      B: { accent: '#047857', accent2: '#059669', contrast: '#FFFFFF', name: 'terminal green' },
+      C: { accent: '#B45309', accent2: '#D97706', contrast: '#FFFFFF', name: 'amber' },
+      D: { accent: '#7E22CE', accent2: '#9333EA', contrast: '#FFFFFF', name: 'grape' },
+    },
+  },
+  4: {
+    key: 'spatial',
+    base: {
+      '--bg-primary': '#090D16',
+      '--bg-surface': 'rgba(255,255,255,0.045)',
+      '--bg-elevated': 'rgba(17,24,39,0.72)',
+      '--text-primary': '#E2E8F0',
+      '--text-muted': '#94A3B8',
+      '--border-color': 'rgba(148,163,184,0.18)',
+      '--border-width': '1px',
+      '--radius': '16px',
+      '--radius-lg': '24px',
+      '--shadow': '0 8px 32px rgba(0,0,0,0.35)',
+      '--font-heading': "'Space Grotesk', 'Inter', system-ui, sans-serif",
+      '--font-body': "'Inter', system-ui, sans-serif",
+      '--font-mono': "'JetBrains Mono', ui-monospace, Menlo, monospace",
+      '--heading-weight': '600',
+      '--heading-tracking': '-0.03em',
+      '--theme-color': '#090D16',
+    },
+    fontPair: { heading: 'Space Grotesk', body: 'Inter' },
+    borderStyle: 'glass',
+    accents: {
+      A: { accent: '#818CF8', accent2: '#22D3EE', contrast: '#0B1020', name: 'indigo glow' },
+      B: { accent: '#22D3EE', accent2: '#6366F1', contrast: '#04121A', name: 'cyan glow' },
+      C: { accent: '#A78BFA', accent2: '#22D3EE', contrast: '#120A24', name: 'violet glow' },
+      D: { accent: '#2DD4BF', accent2: '#818CF8', contrast: '#03140F', name: 'aurora' },
+    },
+  },
+};
+
+export const DENSITY_TOKENS = {
+  compact: { '--density-gap': '0.75rem', '--density-pad': '1rem', '--section-space': '2.25rem', '--line-height': '1.45' },
+  regular: { '--density-gap': '1.25rem', '--density-pad': '1.5rem', '--section-space': '4rem', '--line-height': '1.6' },
+  airy: { '--density-gap': '1.75rem', '--density-pad': '2rem', '--section-space': '5.5rem', '--line-height': '1.78' },
+};
+
+export const DENSITY_STEPS = ['compact', 'regular', 'airy'];
+
+// Contrast overlays applied on top of a skin. "soft" is the "easier on my eyes" setting.
+export const CONTRAST_OVERLAYS = {
+  normal: {},
+  soft: {
+    1: { '--bg-primary': '#F5EFE4', '--text-primary': '#292524', '--text-muted': '#5F5852' },
+    2: { '--bg-primary': '#F8FAFC', '--bg-surface': '#F1F5F9', '--text-primary': '#1E293B' },
+    3: { '--bg-primary': '#DCDFE4', '--text-primary': '#1F2937' },
+    4: { '--bg-primary': '#111726', '--text-primary': '#CBD5E1', '--text-muted': '#94A3B8' },
+  },
+  high: {
+    1: { '--text-primary': '#0C0A09', '--text-muted': '#292524', '--border-color': '#78716C' },
+    2: { '--text-primary': '#020617', '--text-muted': '#1E293B', '--border-color': '#94A3B8' },
+    3: { '--text-primary': '#000000', '--text-muted': '#111827' },
+    4: { '--bg-primary': '#03050A', '--text-primary': '#F8FAFC', '--text-muted': '#CBD5E1', '--border-color': 'rgba(226,232,240,0.35)' },
+  },
+};
