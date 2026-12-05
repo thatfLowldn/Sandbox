@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <!-- Zoom stays enabled on purpose: pinch-zoom is one of the signals the model reads. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>Adaptive UI · on-device LLM test</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f8fafc;
+      --text: #111827;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --accent: #2563eb;
+      --font-size: 16px;
+      --pad: 1rem;
+      --gap: 0.75rem;
+      --dock-h: 132px;
+      --ease: 0.25s ease;
+    }
+    :root[data-theme="dark"] {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #60a5fa;
+    }
+    :root[data-density="compact"] { --pad: 0.6rem; --gap: 0.4rem; }
+
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: var(--font-size)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      transition: background var(--ease), color var(--ease), font-size var(--ease);
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    }
+    @media (prefers-reduced-motion: reduce) { :root { --ease: 0s; } }
+
+    main {
+      max-width: 700px;
+      margin: 0 auto;
+      padding: 1rem 1rem calc(var(--dock-h) + env(safe-area-inset-bottom) + 1rem);
+    }
+    header { margin: 0.5rem 0 1rem; }
+    h1 { font-size: 1.5em; line-height: 1.2; margin: 0 0 0.25rem; }
+    .sub { color: var(--muted); font-size: 0.9em; margin: 0; }
+
+    .status {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      font-size: 0.8rem; color: var(--muted);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 0.2rem 0.6rem; margin-top: 0.6rem;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+    .dot.ok { background: #16a34a; } .dot.busy { background: #f59e0b; } .dot.err { background: #dc2626; }
+
+    #sections { display: flex; flex-direction: column; gap: var(--gap); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--accent);
+      border-radius: 10px;
+      padding: var(--pad);
+      transition: padding var(--ease), border-color var(--ease);
+      view-transition-name: var(--vt);
+    }
+    .card.priority { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+    .card h2 { font-size: 1.05em; margin: 0 0 0.25rem; }
+    .card p { margin: 0; }
+    .card .more { display: none; margin-top: 0.5rem; color: var(--muted); }
+    .card.open .more { display: block; }
+    .card button.expand {
+      margin-top: 0.5rem; min-height: 44px; padding: 0 0.9rem;
+      background: transparent; color: var(--accent);
+      border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 0.9em;
+    }
+    :root[data-density="compact"] .card .lead { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+    /* Bottom dock: inside the thumb zone. thumbSide moves the primary action. */
+    .dock {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      padding: 0.6rem 0.75rem calc(0.6rem + env(safe-area-inset-bottom));
+    }
+    .dock-inner { max-width: 700px; margin: 0 auto; display: flex; flex-direction: column; gap: 0.5rem; }
+    .row { display: flex; gap: 0.5rem; align-items: center; }
+    :root[data-thumb="left"] .row.primary { flex-direction: row-reverse; }
+    :root[data-thumb="center"] .row.toggles { justify-content: center; }
+    :root[data-thumb="right"] .row.toggles { justify-content: flex-end; }
+    #intentInput {
+      flex: 1; min-width: 0; min-height: 44px; padding: 0 0.75rem;
+      font-size: 16px; /* >=16px stops iOS zooming on focus */
+      color: var(--text); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 10px;
+    }
+    .btn {
+      min-height: 44px; min-width: 44px; padding: 0 1rem;
+      border-radius: 10px; border: 0; font: inherit; font-size: 15px; font-weight: 600;
+      background: var(--accent); color: #fff;
+    }
+    .btn:disabled { opacity: 0.5; }
+    .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); font-weight: 500; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 0.4rem; min-height: 36px;
+      padding: 0 0.7rem; border: 1px solid var(--border); border-radius: 999px;
+      font-size: 13px; color: var(--muted); background: transparent;
+    }
+    .chip input { margin: 0; }
+
+    /* Sheets */
+    .sheet {
+      position: fixed; inset: auto 0 0 0; z-index: 20;
+      max-height: 85dvh; overflow: auto;
+      background: var(--bg); color: var(--text);
+      border-top: 1px solid var(--border); border-radius: 16px 16px 0 0;
+      box-shadow: 0 -10px 40px rgba(0,0,0,0.25);
+      padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+      font-size: 15px;
+    }
+    .sheet[hidden] { display: none; }
+    .sheet h3 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+    .sheet .inner { max-width: 700px; margin: 0 auto; }
+    .checks { list-style: none; padding: 0; margin: 0 0 0.75rem; font-size: 14px; }
+    .checks li { padding: 0.2rem 0; }
+    .models label {
+      display: block; border: 1px solid var(--border); border-radius: 10px;
+      padding: 0.6rem 0.75rem; margin-bottom: 0.5rem;
+    }
+    .models small { display: block; color: var(--muted); }
+    .progress { height: 6px; background: var(--surface); border-radius: 3px; overflow: hidden; margin: 0.5rem 0; }
+    .progress > div { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+    #loadText { font-size: 12px; color: var(--muted); min-height: 1.2em; word-break: break-word; }
+    pre {
+      font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.5rem; overflow: auto; max-height: 30vh; white-space: pre-wrap; word-break: break-word;
+    }
+    .kv { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; font-size: 13px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; }
+    .log { font-size: 12.5px; padding-left: 1.1rem; margin: 0.25rem 0; }
+    .toast {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(var(--dock-h) + env(safe-area-inset-bottom) + 0.5rem); z-index: 15;
+      max-width: min(92vw, 520px); background: #111827; color: #f8fafc;
+      padding: 0.55rem 0.85rem; border-radius: 10px; font-size: 13px;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1 id="headline">Welcome to Our Platform</h1>
+      <p class="sub">This page watches how you use it and asks a small LLM running on your phone how to adapt. Nothing leaves the device.</p>
+      <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Model not loaded</span></div>
+    </header>
+
+    <div id="sections">
+      <article class="card" data-tag="pricing" style="--vt: c-pricing">
+        <h2>Pricing</h2>
+        <p class="lead">Flexible plans starting at $10/mo. Pay monthly or save 20% yearly.</p>
+        <p class="more">Starter $10, Team $40, Business $120. Every plan includes unlimited projects and 14 days free.</p>
+        <button class="expand" type="button">Details</button>
+      </article>
+      <article class="card" data-tag="developers" style="--vt: c-developers">
+        <h2>Developer API</h2>
+        <p class="lead">SDKs, webhooks and WebGPU docs for building on top of the platform.</p>
+        <p class="more">TypeScript, Python and Swift SDKs. REST and streaming endpoints. Sandbox keys issued instantly.</p>
+        <button class="expand" type="button">Details</button>
+      </article>
+      <article class="card" data-tag="security" style="--vt: c-security">
+        <h2>Security</h2>
+        <p class="lead">SOC 2 compliant with local-first encryption.</p>
+        <p class="more">AES-256 at rest, TLS 1.3 in transit, SSO and SCIM on Business. Annual third-party pen tests.</p>
+        <button class="expand" type="button">Details</button>
+      </article>
+      <article class="card" data-tag="support" style="--vt: c-support">
+        <h2>Support</h2>
+        <p class="lead">Real people, 24/7 chat, median first reply under 5 minutes.</p>
+        <p class="more">Priority phone line on Team and above. Community forum and status page for everyone.</p>
+        <button class="expand" type="button">Details</button>
+      </article>
+      <article class="card" data-tag="integrations" style="--vt: c-integrations">
+        <h2>Integrations</h2>
+        <p class="lead">Connect Slack, Notion, GitHub, Shopify and 80+ other tools.</p>
+        <p class="more">Two-way sync, no-code automations and a Zapier app for everything else.</p>
+        <button class="expand" type="button">Details</button>
+      </article>
+      <article class="card" data-tag="mobile" style="--vt: c-mobile">
+        <h2>Mobile app</h2>
+        <p class="lead">Native iOS and Android apps with offline mode.</p>
+        <p class="more">Widgets, push notifications and biometric unlock. Syncs when you are back online.</p>
+        <button class="expand" type="button">Details</button>
+      </article>
+    </div>
+  </main>
+
+  <!-- Thumb-zone dock -->
+  <div class="dock" id="dock">
+    <div class="dock-inner">
+      <div class="row primary">
+        <input id="intentInput" enterkeyhint="send" autocomplete="off"
+               placeholder="Try: 'dark mode, bigger text' or 'show dev tools'" />
+        <button class="btn" id="adaptBtn" type="button">Adapt</button>
+      </div>
+      <div class="row toggles">
+        <label class="chip"><input type="checkbox" id="autoToggle" checked /> Auto-adapt</label>
+        <button class="chip" id="debugBtn" type="button">Debug</button>
+        <button class="chip" id="resetBtn" type="button">Reset</button>
+        <button class="chip" id="modelBtn" type="button">Model</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Setup sheet: never download ~300 MB without asking on a phone -->
+  <section class="sheet" id="setupSheet" aria-label="Model setup">
+    <div class="inner">
+      <h3>On-device model</h3>
+      <ul class="checks" id="checks"><li>Checking device…</li></ul>
+      <div class="models" id="models">
+        <label><input type="radio" name="model" value="Qwen2.5-0.5B-Instruct" checked />
+          Qwen2.5 0.5B Instruct (q4)<small>~280–400 MB download, best JSON quality of the two</small></label>
+        <label><input type="radio" name="model" value="SmolLM2-360M-Instruct" />
+          SmolLM2 360M Instruct (q4)<small>~200–270 MB download, faster, weaker at following rules</small></label>
+      </div>
+      <p class="sub" style="font-size:13px">Downloads once, then loads from the browser cache. Use Wi-Fi. If WebGPU is missing the page still adapts using a hand-written rules engine so you can compare.</p>
+      <div class="progress"><div id="progressBar"></div></div>
+      <div id="loadText"></div>
+      <div class="row" style="margin-top:0.5rem">
+        <button class="btn" id="loadBtn" type="button">Load model</button>
+        <button class="btn ghost" id="skipBtn" type="button">Rules only</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Debug sheet -->
+  <section class="sheet" id="debugSheet" hidden aria-label="Debug">
+    <div class="inner">
+      <div class="row" style="justify-content:space-between">
+        <h3>What the model sees and says</h3>
+        <button class="btn ghost" id="closeDebug" type="button">Close</button>
+      </div>
+      <dl class="kv" id="stats"></dl>
+      <h4 style="margin:0.75rem 0 0.25rem;font-size:14px">Behaviour signals (live)</h4>
+      <pre id="signalsOut">{}</pre>
+      <h4 style="margin:0.75rem 0 0.25rem;font-size:14px">Last decision</h4>
+      <pre id="decisionOut">none yet</pre>
+      <h4 style="margin:0.75rem 0 0.25rem;font-size:14px">Adaptation log</h4>
+      <ol class="log" id="logOut"></ol>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    // ---------------------------------------------------------------------
+    // 0. Config
+    // ---------------------------------------------------------------------
+    const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm@0.2.89";
+    const TAGS = ["pricing", "developers", "security", "support", "integrations", "mobile"];
+    const AUTO_INTERVAL_MS = 12000;   // how often auto-adapt may run
+    const AUTO_MIN_EVENTS = 6;        // new interactions needed before re-asking
+
+    const $ = (id) => document.getElementById(id);
+    const root = document.documentElement;
+
+    // ---------------------------------------------------------------------
+    // 1. Strict JSON schema the model must follow (grammar-constrained).
+    //    "reason" goes first so the model writes a tiny rationale before
+    //    committing to values: cheap chain-of-thought for a 0.5B model.
+    // ---------------------------------------------------------------------
+    const uiSchema = {
+      type: "object",
+      properties: {
+        reason:         { type: "string", maxLength: 100 },
+        theme:          { type: "string", enum: ["light", "dark"] },
+        fontSizePx:     { type: "integer", minimum: 14, maximum: 24 },
+        density:        { type: "string", enum: ["comfortable", "compact"] },
+        thumbSide:      { type: "string", enum: ["left", "right", "center"] },
+        priorityTag:    { type: "string", enum: [...TAGS, "all"] },
+        customHeadline: { type: "string", maxLength: 60 }
+      },
+      required: ["reason", "theme", "fontSizePx", "density", "thumbSide", "priorityTag", "customHeadline"]
+    };
+
+    const SYSTEM_PROMPT = `You adapt a mobile web page's UI. Reply with JSON only.
+Fields: reason, theme (light|dark), fontSizePx (14-24), density (comfortable|compact), thumbSide (left|right|center), priorityTag (${TAGS.join("|")}|all), customHeadline (max 8 words).
+Rules, in priority order:
+1. If there is a USER REQUEST, do what it asks and keep everything else from CURRENT UI.
+2. If zoomedIn is true or rageTaps > 0, set fontSizePx to at least 19 and density comfortable.
+3. If skimming is true, set density compact.
+4. Set priorityTag to topInterest when it is not "none", otherwise keep the current one.
+5. Use theme dark if prefersDark is true or isNight is true, unless the user asked for light.
+6. Set thumbSide to likelyThumb.
+7. customHeadline: short, friendly, about the priorityTag topic.
+8. reason: under 15 words.`;
+
+    // ---------------------------------------------------------------------
+    // 2. UI state + safe applier (whitelist, clamp, textContent only)
+    // ---------------------------------------------------------------------
+    const DEFAULT_UI = {
+      theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+      fontSizePx: 16, density: "comfortable", thumbSide: "right",
+      priorityTag: "all", customHeadline: "Welcome to Our Platform"
+    };
+    let ui = { ...DEFAULT_UI };
+
+    function sanitize(raw) {
+      const out = { ...ui };
+      if (["light", "dark"].includes(raw.theme)) out.theme = raw.theme;
+      const fs = Number.parseInt(raw.fontSizePx, 10);
+      if (Number.isFinite(fs)) out.fontSizePx = Math.min(24, Math.max(14, fs));
+      if (["comfortable", "compact"].includes(raw.density)) out.density = raw.density;
+      if (["left", "right", "center"].includes(raw.thumbSide)) out.thumbSide = raw.thumbSide;
+      if ([...TAGS, "all"].includes(raw.priorityTag)) out.priorityTag = raw.priorityTag;
+      if (typeof raw.customHeadline === "string" && raw.customHeadline.trim())
+        out.customHeadline = raw.customHeadline.trim().slice(0, 60);
+      return out;
+    }
+
+    function applyUI(next) {
+      const doApply = () => {
+        ui = next;
+        root.dataset.theme = next.theme;
+        root.dataset.density = next.density;
+        root.dataset.thumb = next.thumbSide;
+        root.style.setProperty("--font-size", `${next.fontSizePx}px`);
+        document.querySelector('meta[name="theme-color"]').content = next.theme === "dark" ? "#0f172a" : "#ffffff";
+        $("headline").textContent = next.customHeadline;
+
+        const container = $("sections");
+        const cards = [...container.children];
+        cards.forEach((c) => c.classList.toggle("priority", c.dataset.tag === next.priorityTag));
+        if (next.priorityTag !== "all") {
+          const hit = cards.find((c) => c.dataset.tag === next.priorityTag);
+          if (hit && container.firstElementChild !== hit) container.prepend(hit);
+        }
+      };
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (document.startViewTransition && !reduce) document.startViewTransition(doApply);
+      else doApply();
+    }
+
+    // ---------------------------------------------------------------------
+    // 3. Behaviour signals: what the user is doing, in a model-sized summary
+    // ---------------------------------------------------------------------
+    const sig = {
+      startedAt: performance.now(),
+      dwellMs: Object.fromEntries(TAGS.map((t) => [t, 0])),
+      taps: Object.fromEntries(TAGS.map((t) => [t, 0])),
+      expands: Object.fromEntries(TAGS.map((t) => [t, 0])),
+      maxZoom: 1, rageTaps: 0,
+      scrollDist: 0, scrollActiveMs: 0, scrollReversals: 0,
+      tapX: [],            // normalised 0..1 x positions of recent taps
+      events: 0, eventsAtLastAdapt: 0
+    };
+
+    // Dwell: cards >=60% on screen accumulate time while the tab is visible.
+    const visible = new Set();
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.intersectionRatio >= 0.6) visible.add(e.target.dataset.tag);
+        else visible.delete(e.target.dataset.tag);
+      }
+    }, { threshold: [0, 0.6, 1] });
+    document.querySelectorAll(".card").forEach((c) => io.observe(c));
+    setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      visible.forEach((t) => (sig.dwellMs[t] += 500));
+    }, 500);
+
+    // Taps: per-card counts, thumb side, rage taps (3 taps, 700ms, ~40px).
+    let recentTaps = [];
+    document.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".dock, .sheet")) return; // controls are not content signals
+      sig.events++;
+      sig.tapX.push(e.clientX / innerWidth);
+      if (sig.tapX.length > 20) sig.tapX.shift();
+      const card = e.target.closest(".card");
+      if (card) sig.taps[card.dataset.tag]++;
+      const now = performance.now();
+      recentTaps = recentTaps.filter((t) => now - t.t < 700 && Math.hypot(t.x - e.clientX, t.y - e.clientY) < 40);
+      recentTaps.push({ t: now, x: e.clientX, y: e.clientY });
+      if (recentTaps.length >= 3) { sig.rageTaps++; recentTaps = []; maybeAutoAdapt("rage tap"); }
+    }, { passive: true });
+
+    document.querySelectorAll(".card .expand").forEach((b) => b.addEventListener("click", () => {
+      const card = b.closest(".card");
+      const open = card.classList.toggle("open");
+      b.textContent = open ? "Less" : "Details";
+      if (open) { sig.expands[card.dataset.tag]++; sig.events++; }
+    }));
+
+    // Scroll speed and direction changes: fast flicking = skimming.
+    let lastY = scrollY, lastT = performance.now(), lastDir = 0, scrollSinceEvent = 0;
+    addEventListener("scroll", () => {
+      const now = performance.now(), dy = scrollY - lastY, dt = now - lastT;
+      if (dt > 0 && dt < 250) { sig.scrollDist += Math.abs(dy); sig.scrollActiveMs += dt; }
+      const dir = Math.sign(dy);
+      if (dir && lastDir && dir !== lastDir) sig.scrollReversals++;
+      if (dir) lastDir = dir;
+      lastY = scrollY; lastT = now;
+      scrollSinceEvent += Math.abs(dy);
+      if (scrollSinceEvent > 600) { sig.events++; scrollSinceEvent = 0; }
+    }, { passive: true });
+
+    // Pinch zoom: the clearest "text is too small" signal on a phone.
+    if (window.visualViewport) {
+      visualViewport.addEventListener("resize", () => {
+        const s = visualViewport.scale;
+        if (s > sig.maxZoom + 0.05) {
+          sig.maxZoom = s; sig.events++;
+          if (s > 1.15) maybeAutoAdapt("pinch zoom");
+        }
+      });
+    }
+
+    function summarize() {
+      const score = (t) => sig.dwellMs[t] / 1000 + sig.taps[t] * 3 + sig.expands[t] * 6;
+      const ranked = [...TAGS].sort((a, b) => score(b) - score(a));
+      const top = score(ranked[0]) >= 4 ? ranked[0] : "none";
+      const speed = sig.scrollActiveMs > 300 ? Math.round(sig.scrollDist / (sig.scrollActiveMs / 1000)) : 0;
+      const xs = sig.tapX;
+      const avgX = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0.5;
+      const likelyThumb = xs.length < 4 ? ui.thumbSide : avgX > 0.58 ? "right" : avgX < 0.42 ? "left" : "center";
+      const hour = new Date().getHours();
+      return {
+        topInterest: top,
+        interestScores: Object.fromEntries(ranked.slice(0, 3).map((t) => [t, +score(t).toFixed(1)])),
+        zoomedIn: sig.maxZoom > 1.15,
+        rageTaps: sig.rageTaps,
+        skimming: speed > 1400,
+        scrollSpeedPxPerS: speed,
+        likelyThumb,
+        prefersDark: matchMedia("(prefers-color-scheme: dark)").matches,
+        isNight: hour >= 20 || hour < 6,
+        secondsOnPage: Math.round((performance.now() - sig.startedAt) / 1000)
+      };
+    }
+
+    // ---------------------------------------------------------------------
+    // 4. Rules engine: the same policy as the prompt, written by hand.
+    //    Used when WebGPU is missing, and as a baseline to grade the LLM.
+    // ---------------------------------------------------------------------
+    function rulesDecide(s, request = "") {
+      const r = request.toLowerCase();
+      const d = { ...ui };
+      const why = [];
+      if (s.zoomedIn || s.rageTaps > 0) { d.fontSizePx = Math.max(d.fontSizePx, 19); d.density = "comfortable"; why.push("zoom/rage taps → larger text"); }
+      else if (s.skimming) { d.density = "compact"; why.push("skimming → compact"); }
+      if (s.topInterest !== "none") { d.priorityTag = s.topInterest; why.push(`interest in ${s.topInterest}`); }
+      if (s.prefersDark || s.isNight) d.theme = "dark";
+      d.thumbSide = s.likelyThumb;
+      // Keyword handling for typed requests
+      if (/dark|night/.test(r)) d.theme = "dark";
+      if (/light|bright/.test(r)) d.theme = "light";
+      if (/big|large|bigger|larger|can'?t read|zoom/.test(r)) d.fontSizePx = Math.min(24, d.fontSizePx + 3);
+      if (/small|smaller|tiny/.test(r)) d.fontSizePx = Math.max(14, d.fontSizePx - 2);
+      if (/compact|dense|more on screen/.test(r)) d.density = "compact";
+      if (/left.?hand|left thumb/.test(r)) d.thumbSide = "left";
+      if (/right.?hand|right thumb/.test(r)) d.thumbSide = "right";
+      const map = { pricing: /pric|cost|plan|cheap/, developers: /dev|api|sdk|code/, security: /secur|soc|encrypt|privacy/,
+                    support: /support|help|contact/, integrations: /integrat|slack|notion|zapier|connect/, mobile: /mobile|app|ios|android/ };
+      for (const [tag, re] of Object.entries(map)) if (re.test(r)) { d.priorityTag = tag; break; }
+      const titles = { pricing: "Plans that fit your budget", developers: "Build with our API", security: "Your data, locked down",
+                       support: "Help when you need it", integrations: "Works with your tools", mobile: "Take it anywhere", all: "Welcome to Our Platform" };
+      d.customHeadline = titles[d.priorityTag];
+      d.reason = why.join(", ") || (request ? "keyword match on request" : "no strong signal");
+      return d;
+    }
+
+    // ---------------------------------------------------------------------
+    // 5. LLM engine (WebLLM on WebGPU)
+    // ---------------------------------------------------------------------
+    let engine = null, engineLabel = "rules", busy = false;
+    const stats = { lastSource: "-", lastMs: "-", decodeTps: "-", prefillTps: "-", agreement: "-", runs: 0 };
+
+    function setStatus(text, state) {
+      $("statusText").textContent = text;
+      $("statusDot").className = "dot " + (state || "");
+    }
+
+    async function probeDevice() {
+      const items = [];
+      const info = { webgpu: false, f16: false };
+      if (!window.isSecureContext) items.push("❌ Not a secure context: open over HTTPS or localhost");
+      if (!navigator.gpu) {
+        items.push("❌ WebGPU not available (iOS 26+ Safari or Android Chrome 121+ needed)");
+      } else {
+        try {
+          const adapter = await navigator.gpu.requestAdapter();
+          if (adapter) {
+            info.webgpu = true;
+            info.f16 = adapter.features.has("shader-f16");
+            const maxBuf = Math.round(adapter.limits.maxStorageBufferBindingSize / 2 ** 20);
+            items.push(`✅ WebGPU adapter found · max buffer ${maxBuf} MB`);
+            items.push(info.f16 ? "✅ shader-f16 supported → using q4f16 weights" : "⚠️ No shader-f16 → using q4f32 weights (bigger, slower)");
+          } else items.push("❌ WebGPU present but no adapter (blocked or unsupported GPU)");
+        } catch (e) { items.push("❌ WebGPU adapter error: " + e.message); }
+      }
+      if (navigator.deviceMemory) items.push(`ℹ️ Device memory hint: ${navigator.deviceMemory} GB`);
+      const conn = navigator.connection;
+      if (conn?.saveData) items.push("⚠️ Data saver is on");
+      if (conn?.effectiveType) items.push(`ℹ️ Network: ${conn.effectiveType}`);
+      $("checks").innerHTML = "";
+      for (const t of items) { const li = document.createElement("li"); li.textContent = t; $("checks").append(li); }
+      return info;
+    }
+
+    let device = { webgpu: false, f16: false };
+    probeDevice().then((d) => {
+      device = d;
+      if (!d.webgpu) { $("loadBtn").disabled = true; $("loadBtn").textContent = "WebGPU unavailable"; }
+    });
+
+    async function loadModel() {
+      const base = document.querySelector('input[name="model"]:checked').value;
+      const modelId = `${base}-${device.f16 ? "q4f16_1" : "q4f32_1"}-MLC`;
+      $("loadBtn").disabled = true; $("skipBtn").disabled = true;
+      setStatus("Loading " + base + "…", "busy");
+      try {
+        const { CreateMLCEngine } = await import(WEBLLM_URL);
+        engine = await CreateMLCEngine(modelId, {
+          initProgressCallback: (r) => {
+            $("progressBar").style.width = `${Math.round((r.progress || 0) * 100)}%`;
+            $("loadText").textContent = r.text;
+          }
+        });
+        engineLabel = modelId;
+        setStatus(`${base} ready (on-device)`, "ok");
+        $("setupSheet").hidden = true;
+        toast("Model loaded. Scroll, tap, zoom… the page will adapt.");
+      } catch (err) {
+        console.error(err);
+        engine = null; engineLabel = "rules";
+        setStatus("Model failed, using rules", "err");
+        $("loadText").textContent = "Load failed: " + (err?.message || err) + " (often out of GPU memory on phones: try SmolLM2)";
+        $("loadBtn").disabled = false; $("skipBtn").disabled = false;
+      }
+    }
+
+    async function llmDecide(summary, request) {
+      const user = [
+        request ? `USER REQUEST: ${request}` : "USER REQUEST: none",
+        `BEHAVIOUR: ${JSON.stringify(summary)}`,
+        `CURRENT UI: ${JSON.stringify(ui)}`
+      ].join("\n");
+      const reply = await engine.chat.completions.create({
+        messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: user }],
+        response_format: { type: "json_object", schema: JSON.stringify(uiSchema) },
+        temperature: 0.2,
+        max_tokens: 160
+      });
+      const extra = reply.usage?.extra || {};
+      if (extra.decode_tokens_per_s) stats.decodeTps = extra.decode_tokens_per_s.toFixed(1) + " tok/s";
+      if (extra.prefill_tokens_per_s) stats.prefillTps = extra.prefill_tokens_per_s.toFixed(1) + " tok/s";
+      return { raw: reply.choices[0].message.content, prompt: user };
+    }
+
+    // ---------------------------------------------------------------------
+    // 6. Orchestration: explicit request or behaviour-driven auto mode
+    // ---------------------------------------------------------------------
+    async function adapt(trigger, request = "") {
+      if (busy) return;
+      busy = true;
+      $("adaptBtn").disabled = true;
+      const summary = summarize();
+      const baseline = rulesDecide(summary, request);
+      let decision, raw = null, prompt = null, source = "rules";
+      const t0 = performance.now();
+      try {
+        if (engine) {
+          setStatus("Thinking…", "busy");
+          ({ raw, prompt } = await llmDecide(summary, request));
+          decision = JSON.parse(raw);
+          source = "llm";
+        } else {
+          decision = baseline;
+        }
+      } catch (err) {
+        console.warn("LLM failed, falling back to rules", err);
+        decision = baseline; source = "rules (llm error)";
+      }
+      const ms = Math.round(performance.now() - t0);
+      const next = sanitize(decision);
+      const changed = Object.keys(DEFAULT_UI).filter((k) => next[k] !== ui[k]);
+      const agree = ["theme", "density", "thumbSide", "priorityTag"].filter((k) => next[k] === baseline[k]).length
+                  + (Math.abs(next.fontSizePx - baseline.fontSizePx) <= 1 ? 1 : 0);
+
+      stats.runs++; stats.lastSource = source; stats.lastMs = ms + " ms"; stats.agreement = source === "llm" ? `${agree}/5 fields match rules` : "n/a (rules ran)";
+      sig.eventsAtLastAdapt = sig.events;
+      lastDecision = { trigger, request: request || null, source, ms, reason: decision.reason, raw, applied: next, rulesBaseline: baseline, prompt };
+      logEntry(`${new Date().toLocaleTimeString()} · ${trigger} · ${source} · ${ms}ms · ${changed.length ? "changed " + changed.join(", ") : "no change"}`);
+
+      if (changed.length) {
+        applyUI(next);
+        toast(`${source === "llm" ? "🧠" : "📏"} ${decision.reason || "Adapted"} (${ms} ms)`);
+      }
+      setStatus(engine ? `${engineLabel.split("-Instruct")[0]} ready (on-device)` : "Rules engine (no model)", engine ? "ok" : "");
+      busy = false;
+      $("adaptBtn").disabled = false;
+      renderDebug();
+    }
+
+    let lastAuto = 0;
+    function maybeAutoAdapt(trigger) {
+      if (!$("autoToggle").checked || busy) return;
+      const now = performance.now();
+      const urgent = trigger === "pinch zoom" || trigger === "rage tap";
+      if (!urgent && now - lastAuto < AUTO_INTERVAL_MS) return;
+      if (!urgent && sig.events - sig.eventsAtLastAdapt < AUTO_MIN_EVENTS) return;
+      lastAuto = now;
+      adapt(trigger);
+    }
+    setInterval(() => maybeAutoAdapt("behaviour"), 3000);
+
+    // ---------------------------------------------------------------------
+    // 7. Wiring + debug UI
+    // ---------------------------------------------------------------------
+    let lastDecision = null;
+    const logLines = [];
+
+    function logEntry(t) { logLines.unshift(t); if (logLines.length > 30) logLines.pop(); }
+
+    function renderDebug() {
+      if ($("debugSheet").hidden) return;
+      $("signalsOut").textContent = JSON.stringify({ summary: summarize(), raw: { ...sig, tapX: sig.tapX.map((x) => +x.toFixed(2)) } }, null, 2);
+      $("decisionOut").textContent = lastDecision ? JSON.stringify(lastDecision, null, 2) : "none yet";
+      const kv = { Engine: engineLabel, Runs: stats.runs, "Last source": stats.lastSource, "Last latency": stats.lastMs,
+                   Decode: stats.decodeTps, Prefill: stats.prefillTps, "LLM vs rules": stats.agreement };
+      $("stats").innerHTML = "";
+      for (const [k, v] of Object.entries(kv)) {
+        const dt = document.createElement("dt"); dt.textContent = k;
+        const dd = document.createElement("dd"); dd.textContent = v;
+        $("stats").append(dt, dd);
+      }
+      $("logOut").innerHTML = "";
+      for (const l of logLines) { const li = document.createElement("li"); li.textContent = l; $("logOut").append(li); }
+    }
+    setInterval(renderDebug, 1000);
+
+    let toastTimer;
+    function toast(msg) {
+      const el = $("toast");
+      el.textContent = msg; el.classList.add("show");
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function submitIntent() {
+      const v = $("intentInput").value.trim();
+      if (!v) return;
+      $("intentInput").blur();
+      adapt("typed request", v);
+    }
+    $("adaptBtn").onclick = submitIntent;
+    $("intentInput").addEventListener("keydown", (e) => { if (e.key === "Enter") submitIntent(); });
+    $("loadBtn").onclick = loadModel;
+    $("skipBtn").onclick = () => { $("setupSheet").hidden = true; setStatus("Rules engine (no model)"); };
+    $("modelBtn").onclick = () => { $("setupSheet").hidden = false; $("debugSheet").hidden = true; };
+    $("debugBtn").onclick = () => { $("debugSheet").hidden = false; $("setupSheet").hidden = true; renderDebug(); };
+    $("closeDebug").onclick = () => { $("debugSheet").hidden = true; };
+    $("resetBtn").onclick = () => {
+      for (const k of ["dwellMs", "taps", "expands"]) TAGS.forEach((t) => (sig[k][t] = 0));
+      Object.assign(sig, { maxZoom: 1, rageTaps: 0, scrollDist: 0, scrollActiveMs: 0, scrollReversals: 0, tapX: [], events: 0, eventsAtLastAdapt: 0, startedAt: performance.now() });
+      applyUI({ ...DEFAULT_UI });
+      lastDecision = null; logLines.length = 0;
+      toast("Signals and UI reset");
+    };
+
+    // Keep the dock height in sync so content never hides behind it.
+    new ResizeObserver(([e]) => root.style.setProperty("--dock-h", `${Math.ceil(e.target.offsetHeight)}px`)).observe($("dock"));
+
+    applyUI(ui);
+
+    // Expose for console experiments: adaptiveTest.adapt("manual", "bigger text")
+    window.adaptiveTest = { adapt, summarize, rulesDecide, get ui() { return ui; }, get engine() { return engine; } };
+  </script>
+</body>
+</html>
